@@ -1,0 +1,5 @@
+{
+  "name": "BenefitScout",
+  "description": "An AI-powered benefit analyzer. Scrape URLs like La Bancaria, upload screenshots, or paste text to extract and visualize benefits.",
+  "requestFramePermissions": []
+}
