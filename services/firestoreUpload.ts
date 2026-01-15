@@ -1,4 +1,4 @@
-import { collection, doc, serverTimestamp, writeBatch } from "firebase/firestore";
+import { collection, doc, getDocs, limit, query, serverTimestamp, writeBatch } from "firebase/firestore";
 import type { ScrapedBenefit } from "../types";
 import { getBenefitsCollectionName, getFirestoreDb } from "./firebaseClient";
 
@@ -66,4 +66,31 @@ export const uploadBenefitsToFirestore = async (benefits: ScrapedBenefit[]): Pro
   }
 
   return { uploaded, skipped };
+};
+
+export type DeleteResult = {
+  deleted: number;
+};
+
+export const deleteBenefitsCollection = async (): Promise<DeleteResult> => {
+  const db = getFirestoreDb();
+  const collectionName = getBenefitsCollectionName();
+  const colRef = collection(db, collectionName);
+  let deleted = 0;
+
+  while (true) {
+    const snap = await getDocs(query(colRef, limit(MAX_BATCH_SIZE)));
+    if (snap.empty) break;
+
+    const batch = writeBatch(db);
+    snap.docs.forEach((docSnap) => {
+      batch.delete(docSnap.ref);
+      deleted += 1;
+    });
+    await batch.commit();
+
+    if (snap.size < MAX_BATCH_SIZE) break;
+  }
+
+  return { deleted };
 };

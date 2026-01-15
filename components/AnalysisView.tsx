@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { ScrapedBenefit } from '../types';
 import { BenefitCard } from './BenefitCard';
 import { Download, Plus, RefreshCw, UploadCloud } from 'lucide-react';
-import { uploadBenefitsToFirestore } from '../services/firestoreUpload';
+import { deleteBenefitsCollection, uploadBenefitsToFirestore } from '../services/firestoreUpload';
 import { getFirebaseAuth } from '../services/firebaseClient';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
 
@@ -16,6 +16,8 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({ initialData, onReset
   const [benefits, setBenefits] = useState<ScrapedBenefit[]>(initialData);
   const [uploadState, setUploadState] = useState<'idle' | 'uploading' | 'success' | 'error'>('idle');
   const [uploadMessage, setUploadMessage] = useState<string | null>(null);
+  const [deleteState, setDeleteState] = useState<'idle' | 'deleting' | 'success' | 'error'>('idle');
+  const [deleteMessage, setDeleteMessage] = useState<string | null>(null);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authWorking, setAuthWorking] = useState(false);
@@ -64,6 +66,7 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({ initialData, onReset
   };
 
   const handleUpload = async () => {
+    setDeleteMessage(null);
     if (!authReady) {
       setUploadState('error');
       setUploadMessage('Esperando estado de sesion. Intenta de nuevo en unos segundos.');
@@ -88,6 +91,32 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({ initialData, onReset
     } catch (err: any) {
       setUploadState('error');
       setUploadMessage(err?.message || 'Error al subir a Firebase.');
+    }
+  };
+
+  const handleDeleteCollection = async () => {
+    setUploadMessage(null);
+    if (!authReady) {
+      setDeleteState('error');
+      setDeleteMessage('Esperando estado de sesion. Intenta de nuevo en unos segundos.');
+      return;
+    }
+    if (!authUser) {
+      setDeleteState('error');
+      setDeleteMessage('Inicia sesion para poder borrar beneficios.');
+      return;
+    }
+    const confirmed = window.confirm('Esta accion borra toda la coleccion de beneficios. Continuar?');
+    if (!confirmed) return;
+    setDeleteState('deleting');
+    setDeleteMessage(null);
+    try {
+      const result = await deleteBenefitsCollection();
+      setDeleteState('success');
+      setDeleteMessage(`Coleccion borrada. Documentos eliminados: ${result.deleted}.`);
+    } catch (err: any) {
+      setDeleteState('error');
+      setDeleteMessage(err?.message || 'Error al borrar la coleccion.');
     }
   };
 
@@ -144,6 +173,17 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({ initialData, onReset
                 }`}
             >
                 <UploadCloud className="w-4 h-4" /> {uploadState === 'uploading' ? 'Subiendo...' : 'Subir a Firebase'}
+            </button>
+            <button
+                onClick={handleDeleteCollection}
+                disabled={deleteState === 'deleting'}
+                className={`flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded-lg shadow-sm transition-all ${
+                  deleteState === 'deleting'
+                    ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                    : 'bg-rose-600 text-white hover:bg-rose-700'
+                }`}
+            >
+                Borrar coleccion
             </button>
             <button onClick={onReset} className="flex items-center gap-2 text-slate-500 text-sm font-medium px-4 py-2 hover:text-slate-800">
                 <RefreshCw className="w-4 h-4" /> Reiniciar
@@ -206,6 +246,17 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({ initialData, onReset
           }`}
         >
           {uploadMessage}
+        </div>
+      )}
+      {deleteMessage && (
+        <div
+          className={`text-xs px-3 py-2 rounded-lg border ${
+            deleteState === 'error'
+              ? 'bg-rose-50 text-rose-700 border-rose-200'
+              : 'bg-amber-50 text-amber-700 border-amber-200'
+          }`}
+        >
+          {deleteMessage}
         </div>
       )}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
