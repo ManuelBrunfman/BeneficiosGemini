@@ -107,9 +107,16 @@ const parseHtmlLocally = (htmlString: string): ScrapedBenefit[] => {
       const catData = (item.getAttribute('data-project-cat') || item.className || "").toLowerCase();
       let category = "Servicios";
       if (catData.includes('hoteles') || catData.includes('alojamiento')) category = "Alojamiento";
-      else if (catData.includes('gastronomia')) category = "Gastronomía";
-      else if (catData.includes('excursiones') || catData.includes('actividades') || catData.includes('turismo')) category = "Excursiones y Actividades";
+      else if (catData.includes('gastronomia') || catData.includes('restaurantes')) category = "Gastronomía";
       else if (catData.includes('transporte')) category = "Transporte";
+      else if (
+        catData.includes('excursiones') ||
+        catData.includes('actividades') ||
+        catData.includes('turismo') ||
+        catData.includes('balnearios') ||
+        catData.includes('deportes') ||
+        catData.includes('parques-recreativos')
+      ) category = "Excursiones y Actividades";
       else if (catData.includes('comercio')) category = "Comercio";
 
       let province = "Nacional / Todo el país";
