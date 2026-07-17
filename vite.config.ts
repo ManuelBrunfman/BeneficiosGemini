@@ -13,6 +13,7 @@ export default defineConfig(({ mode }) => {
       define: {
         'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
         'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY),
+        'process.env.GEMINI_MODEL': JSON.stringify(env.GEMINI_MODEL),
         'process.env.FIREBASE_API_KEY': JSON.stringify(env.FIREBASE_API_KEY),
         'process.env.FIREBASE_AUTH_DOMAIN': JSON.stringify(env.FIREBASE_AUTH_DOMAIN),
         'process.env.FIREBASE_PROJECT_ID': JSON.stringify(env.FIREBASE_PROJECT_ID),
@@ -20,6 +21,7 @@ export default defineConfig(({ mode }) => {
         'process.env.FIREBASE_MESSAGING_SENDER_ID': JSON.stringify(env.FIREBASE_MESSAGING_SENDER_ID),
         'process.env.FIREBASE_APP_ID': JSON.stringify(env.FIREBASE_APP_ID),
         'process.env.FIREBASE_COLLECTION': JSON.stringify(env.FIREBASE_COLLECTION),
+        'process.env.FIREBASE_USERS_COLLECTION': JSON.stringify(env.FIREBASE_USERS_COLLECTION),
       },
       resolve: {
         alias: {

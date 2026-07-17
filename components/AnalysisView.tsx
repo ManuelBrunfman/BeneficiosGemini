@@ -1,18 +1,20 @@
 
 import React, { useEffect, useState } from 'react';
-import { ScrapedBenefit } from '../types';
+import { CATEGORIES, PROVINCES, ScrapedBenefit } from '../types';
 import { BenefitCard } from './BenefitCard';
-import { Download, Plus, RefreshCw, UploadCloud } from 'lucide-react';
+import { Download, FilterX, Plus, RefreshCw, Search, UploadCloud } from 'lucide-react';
 import { deleteBenefitsCollection, uploadBenefitsToFirestore } from '../services/firestoreUpload';
 import { getFirebaseAuth } from '../services/firebaseClient';
+import { getFirebaseAuthErrorMessage } from '../services/firebaseAuthErrors';
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
 
 interface AnalysisViewProps {
   initialData: ScrapedBenefit[];
+  onDataChange?: (benefits: ScrapedBenefit[]) => void;
   onReset: () => void;
 }
 
-export const AnalysisView: React.FC<AnalysisViewProps> = ({ initialData, onReset }) => {
+export const AnalysisView: React.FC<AnalysisViewProps> = ({ initialData, onDataChange, onReset }) => {
   const [benefits, setBenefits] = useState<ScrapedBenefit[]>(initialData);
   const [uploadState, setUploadState] = useState<'idle' | 'uploading' | 'success' | 'error'>('idle');
   const [uploadMessage, setUploadMessage] = useState<string | null>(null);
@@ -24,6 +26,9 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({ initialData, onReset
   const [authError, setAuthError] = useState<string | null>(null);
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [provinceFilter, setProvinceFilter] = useState('');
 
   useEffect(() => {
     const auth = getFirebaseAuth();
@@ -34,18 +39,46 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({ initialData, onReset
     return () => unsub();
   }, []);
 
+  const applyBenefits = (nextBenefits: ScrapedBenefit[]) => {
+    setBenefits(nextBenefits);
+    onDataChange?.(nextBenefits);
+  };
+
   const handleUpdate = (index: number, updated: ScrapedBenefit) => {
     const newBenefits = [...benefits];
     newBenefits[index] = updated;
-    setBenefits(newBenefits);
+    applyBenefits(newBenefits);
   };
 
   const handleDelete = (index: number) => {
-    setBenefits(benefits.filter((_, i) => i !== index));
+    applyBenefits(benefits.filter((_, i) => i !== index));
+  };
+
+  const filteredBenefits = benefits
+    .map((benefit, index) => ({ benefit, index }))
+    .filter(({ benefit }) => {
+      const search = searchTerm.trim().toLowerCase();
+      const matchesSearch =
+        !search ||
+        [benefit.title, benefit.city, benefit.province, benefit.category, benefit.url]
+          .filter(Boolean)
+          .some((value) => value.toLowerCase().includes(search));
+      const matchesCategory = !categoryFilter || benefit.category === categoryFilter;
+      const matchesProvince = !provinceFilter || benefit.province === provinceFilter;
+      return matchesSearch && matchesCategory && matchesProvince;
+    });
+
+  const hasActiveFilters = Boolean(searchTerm.trim() || categoryFilter || provinceFilter);
+
+  const clearFilters = () => {
+    setSearchTerm('');
+    setCategoryFilter('');
+    setProvinceFilter('');
   };
 
   const handleAdd = () => {
-    setBenefits([{
+    clearFilters();
+    applyBenefits([{
       id: `manual-${Date.now()}`,
       title: "Nuevo Beneficio",
       url: "https://",
@@ -132,7 +165,7 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({ initialData, onReset
       await signInWithEmailAndPassword(getFirebaseAuth(), authEmail.trim(), authPassword);
       setAuthPassword('');
     } catch (err: any) {
-      setAuthError(err?.message || 'Error al iniciar sesion.');
+      setAuthError(getFirebaseAuthErrorMessage(err));
     } finally {
       setAuthWorking(false);
     }
@@ -152,11 +185,15 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({ initialData, onReset
 
   return (
     <div className="max-w-7xl mx-auto pb-20 space-y-6 animate-fade-in">
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sticky top-0 z-30 flex flex-wrap gap-4 items-center justify-between">
+      <div className="sticky top-0 z-30 space-y-3">
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap gap-4 items-center justify-between">
         <div className="flex items-center gap-4">
-            <h2 className="text-lg font-bold text-slate-800">Encontrados: {benefits.length}</h2>
+            <h2 className="text-lg font-bold text-slate-800">
+              Resultados: {filteredBenefits.length}
+              <span className="ml-2 text-sm font-medium text-slate-500">de {benefits.length}</span>
+            </h2>
             <button onClick={handleAdd} className="flex items-center gap-1.5 text-sm font-medium text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded-lg hover:bg-indigo-100 transition-colors">
-                <Plus className="w-4 h-4" /> Agregar
+                <Plus className="w-4 h-4" /> Agregar beneficio
             </button>
         </div>
         <div className="flex items-center gap-3">
@@ -189,6 +226,61 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({ initialData, onReset
                 <RefreshCw className="w-4 h-4" /> Reiniciar
             </button>
         </div>
+      </div>
+      <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+        <div className="grid grid-cols-1 md:grid-cols-[1fr_220px_220px_auto] gap-3 items-end">
+          <div>
+            <label className="block text-[10px] font-bold text-slate-400 mb-1 uppercase tracking-wider">Buscar</label>
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <input
+                type="search"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Titulo, ciudad, provincia, categoria o URL"
+                className="w-full text-sm border border-slate-200 rounded-lg pl-9 pr-3 py-2.5 bg-white shadow-sm focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold text-slate-400 mb-1 uppercase tracking-wider">Categoria</label>
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2.5 bg-white shadow-sm focus:border-indigo-500 focus:outline-none"
+            >
+              <option value="">Todas</option>
+              {CATEGORIES.map((category) => (
+                <option key={category} value={category}>{category}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[10px] font-bold text-slate-400 mb-1 uppercase tracking-wider">Provincia</label>
+            <select
+              value={provinceFilter}
+              onChange={(e) => setProvinceFilter(e.target.value)}
+              className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2.5 bg-white shadow-sm focus:border-indigo-500 focus:outline-none"
+            >
+              <option value="">Todas</option>
+              {PROVINCES.map((province) => (
+                <option key={province} value={province}>{province}</option>
+              ))}
+            </select>
+          </div>
+          <button
+            onClick={clearFilters}
+            disabled={!hasActiveFilters}
+            className={`flex items-center justify-center gap-2 text-sm font-semibold px-4 py-2.5 rounded-lg shadow-sm transition-all ${
+              hasActiveFilters
+                ? 'bg-slate-900 text-white hover:bg-slate-800'
+                : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+            }`}
+          >
+            <FilterX className="w-4 h-4" /> Limpiar
+          </button>
+        </div>
+      </div>
       </div>
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-wrap items-center gap-3 justify-between">
         {!authReady ? (
@@ -259,16 +351,34 @@ export const AnalysisView: React.FC<AnalysisViewProps> = ({ initialData, onReset
           {deleteMessage}
         </div>
       )}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {benefits.map((benefit, index) => (
+      {filteredBenefits.length === 0 ? (
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-8 text-center text-sm text-slate-500">
+          {benefits.length === 0 ? (
+            <div className="space-y-3">
+              <p>No hay beneficios cargados.</p>
+              <button
+                onClick={handleAdd}
+                className="inline-flex items-center justify-center gap-2 text-sm font-semibold px-4 py-2 rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition-all"
+              >
+                <Plus className="w-4 h-4" /> Agregar primer beneficio
+              </button>
+            </div>
+          ) : (
+            "No hay beneficios que coincidan con los filtros actuales."
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {filteredBenefits.map(({ benefit, index }) => (
             <BenefitCard 
                 key={benefit.id + index}
                 benefit={benefit}
                 onChange={(updated) => handleUpdate(index, updated)}
                 onDelete={() => handleDelete(index)}
             />
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

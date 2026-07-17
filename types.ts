@@ -9,6 +9,11 @@ export interface ScrapedBenefit {
   city: string;
 }
 
+export interface FirestoreUser {
+  id: string;
+  fields: Record<string, any>;
+}
+
 export const CATEGORIES = [
   "Alojamiento",
   "Gastronomía",

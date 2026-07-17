@@ -1,7 +1,8 @@
 import React, { useState, useRef } from 'react';
-import { Sparkles, Upload, FileText, X, Loader2, Image as ImageIcon, Link, Globe, ArrowRight, Database, AlertCircle, Camera, Code } from 'lucide-react';
+import { Sparkles, X, Loader2, Link, Globe, ArrowRight, Database, AlertCircle, Camera, Code, PlusCircle } from 'lucide-react';
 import { analyzeBenefits } from './services/geminiService';
 import { AnalysisView } from './components/AnalysisView';
+import { UsersAdminSection } from './components/UsersAdminSection';
 import { ScrapedBenefit } from './types';
 
 type Tab = 'url' | 'text' | 'image';
@@ -17,6 +18,7 @@ function App() {
   // State
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<ScrapedBenefit[] | null>(null);
+  const [benefitsDraft, setBenefitsDraft] = useState<ScrapedBenefit[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [lastTabUsed, setLastTabUsed] = useState<Tab>('url');
   
@@ -66,6 +68,7 @@ function App() {
         throw new Error("No benefits found. If using URL, try 'Text / HTML Source' mode or 'Image / OCR' mode.");
       }
 
+      setBenefitsDraft(data);
       setResult(data);
     } catch (err: any) {
       console.error(err);
@@ -78,6 +81,17 @@ function App() {
   const loadLaBancaria = () => {
     setActiveTab('url');
     setUrlInput('https://labancaria.org/beneficios/');
+    setError(null);
+  };
+
+  const loadTurismoBancaria = () => {
+    setActiveTab('url');
+    setUrlInput('https://www.instagram.com/turismobancaria/');
+    setError(null);
+  };
+
+  const startManualEntry = () => {
+    setResult(benefitsDraft);
     setError(null);
   };
 
@@ -98,7 +112,7 @@ function App() {
             &larr; Back to Scraper
           </button>
         </nav>
-        <AnalysisView initialData={result} onReset={reset} />
+        <AnalysisView initialData={result} onDataChange={setBenefitsDraft} onReset={reset} />
       </div>
     );
   }
@@ -127,7 +141,7 @@ function App() {
         </div>
 
         {/* Featured Preset */}
-        <div className="mb-8 flex justify-center">
+        <div className="mb-8 flex flex-wrap justify-center gap-3">
           <button 
             onClick={loadLaBancaria}
             className="group relative bg-white pl-4 pr-10 py-3 rounded-full shadow-sm border border-indigo-100 hover:border-indigo-300 hover:shadow-md transition-all flex items-center gap-3"
@@ -140,6 +154,32 @@ function App() {
               <p className="text-sm font-bold text-slate-900">Scrape "La Bancaria"</p>
             </div>
             <ArrowRight className="absolute right-4 w-4 h-4 text-slate-300 group-hover:text-indigo-600 transition-colors" />
+          </button>
+          <button
+            onClick={loadTurismoBancaria}
+            className="group relative bg-white pl-4 pr-10 py-3 rounded-full shadow-sm border border-rose-100 hover:border-rose-300 hover:shadow-md transition-all flex items-center gap-3"
+          >
+            <span className="bg-rose-100 text-rose-700 p-1.5 rounded-full">
+              <Globe className="w-4 h-4" />
+            </span>
+            <div className="text-left">
+              <p className="text-xs text-slate-500 font-medium uppercase tracking-wide">Quick Start</p>
+              <p className="text-sm font-bold text-slate-900">Turismo Bancaria</p>
+            </div>
+            <ArrowRight className="absolute right-4 w-4 h-4 text-slate-300 group-hover:text-rose-600 transition-colors" />
+          </button>
+          <button
+            onClick={startManualEntry}
+            className="group relative bg-white pl-4 pr-10 py-3 rounded-full shadow-sm border border-emerald-100 hover:border-emerald-300 hover:shadow-md transition-all flex items-center gap-3"
+          >
+            <span className="bg-emerald-100 text-emerald-700 p-1.5 rounded-full">
+              <PlusCircle className="w-4 h-4" />
+            </span>
+            <div className="text-left">
+              <p className="text-xs text-slate-500 font-medium uppercase tracking-wide">Manual</p>
+              <p className="text-sm font-bold text-slate-900">Agregar beneficios</p>
+            </div>
+            <ArrowRight className="absolute right-4 w-4 h-4 text-slate-300 group-hover:text-emerald-600 transition-colors" />
           </button>
         </div>
 
@@ -200,16 +240,17 @@ function App() {
                     <div className="bg-amber-50 text-amber-800 text-xs p-3 rounded-lg flex items-start gap-2 border border-amber-200">
                         <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                         <div>
-                            <span className="font-bold block mb-1">Recommendation</span>
-                            Google Search might miss the grid items on this site.
-                            <br/>
-                            For best results:
-                            <ol className="list-decimal ml-4 mt-1 space-y-1">
-                              <li>Go to the website.</li>
-                              <li>Right click {'>'} <strong>View Page Source</strong> (or Inspect Element).</li>
-                              <li>Copy the HTML of the benefits grid (look for <code>&lt;div class="portfolio-wrap"&gt;</code>).</li>
-                              <li>Paste it into the <strong>Text / HTML Source</strong> tab above.</li>
-                            </ol>
+                            <span className="font-bold block mb-1">Local snapshot enabled</span>
+                            This URL is parsed directly from the saved La Bancaria benefits page, without Google Search.
+                        </div>
+                    </div>
+                )}
+                {urlInput.toLowerCase().includes('instagram.com/turismobancaria') && (
+                    <div className="bg-rose-50 text-rose-800 text-xs p-3 rounded-lg flex items-start gap-2 border border-rose-200">
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <div>
+                            <span className="font-bold block mb-1">Instagram scraping blocked</span>
+                            This profile cannot be scraped directly, so the app will use the La Bancaria benefits page snapshot that links to Turismo Bancaria.
                         </div>
                     </div>
                 )}
@@ -306,6 +347,8 @@ function App() {
             </button>
           </div>
         </div>
+
+        <UsersAdminSection />
 
         <p className="text-center text-slate-400 text-sm mt-8">
           Powered by Gemini 2.5 Flash + Local HTML Parsing.

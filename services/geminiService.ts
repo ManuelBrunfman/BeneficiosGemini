@@ -1,8 +1,10 @@
 
 import { GoogleGenAI, Type, Schema } from "@google/genai";
 import { ScrapedBenefit, CATEGORIES, PROVINCES } from "../types";
+import laBancariaHtml from "../_labancaria.html?raw";
 
-const genAI = new GoogleGenAI({ apiKey: process.env.API_KEY });
+const genAI = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const modelId = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
 const scraperSchema: Schema = {
   type: Type.OBJECT,
@@ -25,6 +27,40 @@ const scraperSchema: Schema = {
     }
   },
   required: ["benefits"]
+};
+
+const TURISMO_BANCARIA_INSTAGRAM_HOST = "instagram.com";
+const TURISMO_BANCARIA_INSTAGRAM_PATH = "turismobancaria";
+const LA_BANCARIA_HOST = "labancaria.org";
+const LA_BANCARIA_BENEFITS_PATH = "/beneficios";
+
+const usesLaBancariaSnapshot = (url?: string): boolean => {
+  if (!url) return false;
+
+  try {
+    const parsedUrl = new URL(url);
+    const host = parsedUrl.hostname.replace(/^www\./, "").toLowerCase();
+    const firstPathSegment = parsedUrl.pathname.split("/").filter(Boolean)[0]?.toLowerCase();
+    const normalizedPath = parsedUrl.pathname.replace(/\/+$/, "").toLowerCase();
+
+    return (
+      (host === TURISMO_BANCARIA_INSTAGRAM_HOST && firstPathSegment === TURISMO_BANCARIA_INSTAGRAM_PATH) ||
+      (host === LA_BANCARIA_HOST && (
+        normalizedPath === LA_BANCARIA_BENEFITS_PATH ||
+        normalizedPath.startsWith(`${LA_BANCARIA_BENEFITS_PATH}/`)
+      ))
+    );
+  } catch {
+    const normalizedUrl = url.toLowerCase();
+    return (
+      normalizedUrl.includes("instagram.com/turismobancaria") ||
+      normalizedUrl.includes("labancaria.org/beneficios")
+    );
+  }
+};
+
+const benefitLocationOverrides: Record<string, { province: string; city: string }> = {
+  "apart-hotel-soltigua": { province: "Mendoza", city: "Mendoza" },
 };
 
 const cityMap: Record<string, string> = {
@@ -122,13 +158,20 @@ const parseHtmlLocally = (htmlString: string): ScrapedBenefit[] => {
       let province = "Nacional / Todo el país";
       let city = "";
       const tLower = title.toLowerCase();
+      const benefitSlug = rawHref.split('/').filter(Boolean).pop()?.toLowerCase() || "";
+      const locationOverride = benefitLocationOverrides[benefitSlug];
 
-      for (const [cityName, provName] of Object.entries(cityMap)) {
-         if (tLower.includes(cityName)) {
+      if (locationOverride) {
+        province = locationOverride.province;
+        city = locationOverride.city;
+      } else {
+        for (const [cityName, provName] of Object.entries(cityMap)) {
+          if (tLower.includes(cityName)) {
             city = cityName.charAt(0).toUpperCase() + cityName.slice(1);
             province = provName;
             break;
-         }
+          }
+        }
       }
 
       if (!city) {
@@ -148,18 +191,52 @@ const parseHtmlLocally = (htmlString: string): ScrapedBenefit[] => {
   return results;
 };
 
+const parseBenefitsJson = (text?: string): ScrapedBenefit[] => {
+  if (!text) return [];
+  const cleaned = text
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  const jsonText = cleaned.startsWith("{")
+    ? cleaned
+    : cleaned.slice(cleaned.indexOf("{"), cleaned.lastIndexOf("}") + 1);
+  const parsed = JSON.parse(jsonText || '{"benefits":[]}');
+  return parsed.benefits || [];
+};
+
 export const analyzeBenefits = async (input: { text?: string; imageBase64?: string; url?: string }): Promise<ScrapedBenefit[]> => {
+  if (usesLaBancariaSnapshot(input.url)) {
+    const localResults = parseHtmlLocally(laBancariaHtml);
+    if (localResults.length > 0) {
+      const requestedPath = input.url
+        ? new URL(input.url).pathname.replace(/\/+$/, "").toLowerCase()
+        : "";
+
+      if (requestedPath && requestedPath !== LA_BANCARIA_BENEFITS_PATH) {
+        return localResults.filter((benefit) => {
+          const benefitPath = new URL(benefit.url).pathname.replace(/\/+$/, "").toLowerCase();
+          return benefitPath === requestedPath;
+        });
+      }
+
+      return localResults;
+    }
+  }
+
   if (input.text && (input.text.trim().startsWith("<") || input.text.includes("class="))) {
      const localResults = parseHtmlLocally(input.text);
      if (localResults.length > 0) return localResults;
   }
 
-  const modelId = "gemini-3-flash-preview";
   const parts: any[] = [];
-  const config: any = {
-    responseMimeType: "application/json",
-    responseSchema: scraperSchema,
-  };
+  const usesTool = Boolean(input.url);
+  const config: any = usesTool
+    ? {}
+    : {
+        responseMimeType: "application/json",
+        responseSchema: scraperSchema,
+      };
 
   if (input.imageBase64) {
     parts.push({ inlineData: { mimeType: 'image/png', data: input.imageBase64.split(',')[1] || input.imageBase64 } });
@@ -168,7 +245,7 @@ export const analyzeBenefits = async (input: { text?: string; imageBase64?: stri
   let promptText = "";
   if (input.url) {
     config.tools = [{ googleSearch: {} }];
-    promptText = `Access this URL: ${input.url}. Extract benefits listing title, image, city, and province.`;
+    promptText = `Access this URL: ${input.url}. Extract benefits listing title, image, city, and province. Return only valid JSON with this exact shape: {"benefits":[{"id":"domain/path","title":"Benefit Title","url":"Full URL","imageUrl":"Image URL","category":"Alojamiento|GastronomÃ­a|Excursiones y Actividades|Transporte|Comercio|Servicios","province":"Province","city":"City"}]}`;
   } else if (input.text) {
     promptText = `Analyze and extract benefits from: ${input.text}`;
   } else {
@@ -177,7 +254,8 @@ export const analyzeBenefits = async (input: { text?: string; imageBase64?: stri
 
   parts.push({ text: promptText });
 
-  const response = await genAI.models.generateContent({
+  try {
+    const response = await genAI.models.generateContent({
     model: modelId,
     contents: { role: "user", parts: parts },
     config: {
@@ -186,6 +264,14 @@ export const analyzeBenefits = async (input: { text?: string; imageBase64?: stri
     }
   });
 
-  const parsed = JSON.parse(response.text || '{"benefits":[]}');
-  return parsed.benefits || [];
+    return parseBenefitsJson(response.text);
+  } catch (err: any) {
+    const rawMessage = err?.message || String(err);
+    if (rawMessage.includes('"code":429') || rawMessage.includes("RESOURCE_EXHAUSTED") || rawMessage.includes("quota")) {
+      throw new Error(
+        `Se agoto la cuota de Gemini para este proyecto/API key usando el modelo ${modelId}. Espera a que se reinicie el limite, activa billing o cambia GEMINI_MODEL en .env.local por otro modelo con cuota disponible.`
+      );
+    }
+    throw err;
+  }
 };

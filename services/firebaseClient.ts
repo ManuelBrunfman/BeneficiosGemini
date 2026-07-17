@@ -10,6 +10,7 @@ const firebaseEnv = {
   FIREBASE_MESSAGING_SENDER_ID: process.env.FIREBASE_MESSAGING_SENDER_ID,
   FIREBASE_APP_ID: process.env.FIREBASE_APP_ID,
   FIREBASE_COLLECTION: process.env.FIREBASE_COLLECTION,
+  FIREBASE_USERS_COLLECTION: process.env.FIREBASE_USERS_COLLECTION,
 };
 
 const firebaseConfig = {
@@ -63,3 +64,5 @@ export const getFirebaseAuth = () => {
 };
 
 export const getBenefitsCollectionName = () => firebaseEnv.FIREBASE_COLLECTION || "beneficios";
+
+export const getUsersCollectionName = () => firebaseEnv.FIREBASE_USERS_COLLECTION || "users";
